@@ -20,6 +20,7 @@ import com.google.android.material.button.MaterialButton;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 // 1.1.2 · Set details: live reps, ROM, TUT and heart rate during one set (APP-1.8)
@@ -46,7 +47,8 @@ public class SetDetailsActivity extends BluetoothActivity implements SensorListe
     private HeartRateGraphView graph;
     private MaterialButton finishButton;
     private int lastState = SET_WAITING;
-    private float maxROM = 0;
+    private final List<Float> romCm = new ArrayList<>();   // raw ROM of each rep from the tracker, same order as reps
+    private static final float ROM_OUTLIER_FACTOR = 1.75f;   // a rep above median * 1.75 is an outlier
     private int lastGoodBPM = 0;
     private List<Integer> recoveryBPM = new ArrayList<>();
 
@@ -162,6 +164,7 @@ public class SetDetailsActivity extends BluetoothActivity implements SensorListe
             finishHint.setText("Set over. Tap Finish to save it.");
         } else if (state == SET_CANCELLED) {
             reps.clear();
+            romCm.clear();
             repList.removeAllViews();
             updateStats();
             restoreRest();
@@ -174,7 +177,12 @@ public class SetDetailsActivity extends BluetoothActivity implements SensorListe
     @Override
     public void onRep(RepData rep) {
         reps.add(rep);
-        WorkoutUi.addRepRow(repList, reps.size(), rep, R.color.gym_violet);
+        updateRomPercentages();
+        // Redraw every row: the % of the earlier reps can change with each new rep
+        repList.removeAllViews();
+        for (int i = 0; i < reps.size(); i++) {
+            WorkoutUi.addRepRow(repList, i + 1, reps.get(i), R.color.gym_violet);
+        }
         Effects.slideIn(repList.getChildAt(repList.getChildCount() - 1));
         repScroll.post(() -> repScroll.fullScroll(ScrollView.FOCUS_DOWN));
         updateStats();
@@ -361,24 +369,43 @@ public class SetDetailsActivity extends BluetoothActivity implements SensorListe
             float ROM = wrapped.getFloat();
             int liftMs = wrapped.getShort() & 0xFFFF;
             int lowerMs = wrapped.getShort() & 0xFFFF;
-            RepData rep = new RepData(calculateROMPercentage(ROM), liftMs, lowerMs);
-            onRep(rep);
+            romCm.add(ROM);
+            onRep(new RepData(0, liftMs, lowerMs));   // onRep fills in the ROM %
         }
         else{
             Log.e("SetDetailsActivity", "Bluetooth Notification Error: unknown packet");
         }
     }
 
-    public int calculateROMPercentage(float ROM){
-        float lastMaxROM = maxROM;
-        if(ROM > maxROM) {
-            maxROM = ROM;
-            for(RepData rep: reps){
-                rep.rom = (int) (lastMaxROM*(float)rep.rom/maxROM);
+    // 100% = the biggest rep that is not above median * 1.75. A rep above that limit
+    // (often the first one) shows 100% but is not used as the 100% reference.
+    private void updateRomPercentages() {
+        if (romCm.size() != reps.size()) {
+            return;   // reps not from the tracker (FakeSensor) keep their own %
+        }
+        List<Float> sorted = new ArrayList<>(romCm);
+        Collections.sort(sorted);
+        int n = sorted.size();
+        float median = n % 2 == 1 ? sorted.get(n / 2) : (sorted.get(n / 2 - 1) + sorted.get(n / 2)) / 2;
+        float limit = median * ROM_OUTLIER_FACTOR;
+
+        float reference = 0;
+        for (float rom : romCm) {
+            if (rom <= limit && rom > reference) {
+                reference = rom;
             }
         }
 
-        return (int)(100*(ROM/maxROM));
+        for (int i = 0; i < n; i++) {
+            float rom = romCm.get(i);
+            int percent;
+            if (rom > limit) {
+                percent = 100;
+            } else {
+                percent = reference > 0 ? (int) (100 * rom / reference) : 0;
+            }
+            reps.get(i).rom = Math.max(0, percent);
+        }
     }
 
     @Override
