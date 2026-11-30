@@ -151,7 +151,7 @@
                 style="@style/Gym.Text.Label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="HR RECOVERY"
+                android:text="POST-SET AVG BPM"
                 android:textSize="11sp" />
 
             <TextView

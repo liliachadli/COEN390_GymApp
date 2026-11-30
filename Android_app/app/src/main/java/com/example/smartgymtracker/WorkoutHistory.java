@@ -54,7 +54,7 @@ public class WorkoutHistory {
             }
         }
 
-        // Average heart rate recovery. No values (wearable not used, or finished too fast) = 0.
+        // Post-set average BPM (shown as "POST-SET AVG BPM"). No values (wearable not used, or finished too fast) = 0.
         // Before, an empty list divided by 0 and crashed the app on Finish.
         long recoveryBPM = 0;
         if (WorkoutSession.recoveryBPMs != null && !WorkoutSession.recoveryBPMs.isEmpty()) {

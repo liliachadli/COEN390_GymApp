@@ -10,7 +10,7 @@ public class PastWorkout {
     public long startTime;
     public long durationSec;
     public List<ExerciseEntry> exercises = new ArrayList<>();
-    public int hrRecovery;    // BPM lost in the first minute after the workout
+    public int hrRecovery;    // average BPM between "SET DONE" and tapping Finish, over all sets (0 = none)
     public String prText = ""; // e.g. "210 lbs Chest Press", empty if no PR
 
     public int getTotalVolume() {
