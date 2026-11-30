@@ -9,9 +9,10 @@
 #include "ble_tracker.h"
 
 // serial: HR,seq,timeMs,bpm,quality
-//         PWR,state   (on change: on battery / charging / charged)
+//         PWR,state   (every 5 s and on change: on battery / charging / charged)
 
 const uint32_t HR_PRINT_INTERVAL_MS = 1000;
+const uint32_t PWR_PRINT_INTERVAL_MS = 5000;
 
 // BQ24073 status pins, both active low, 10k pull-ups on the PCB
 const uint8_t CHG_PIN   = 3;   // low = charging
@@ -31,13 +32,15 @@ bool     motionSeen = false;
 float    lastGoodBpm = 0;   // last good BPM while not moving
 bool     wasSubscribed = false;
 int      lastPowerState = -1;   // -1 = print on boot
+uint32_t lastPowerPrintMs = 0;
 
-void printPowerIfChanged() {
+void printPower() {
   bool usb = digitalRead(PGOOD_PIN) == LOW;
   bool charging = digitalRead(CHG_PIN) == LOW;
   int state = !usb ? 0 : (charging ? 1 : 2);   // CHG means nothing without USB power
-  if (state == lastPowerState) return;
+  if (state == lastPowerState && millis() - lastPowerPrintMs < PWR_PRINT_INTERVAL_MS) return;
   lastPowerState = state;
+  lastPowerPrintMs = millis();
 
   const char *names[] = {"on battery", "charging", "charged"};
   Serial.printf("PWR,%s\n", names[state]);
@@ -83,7 +86,7 @@ void setup() {
 
   pinMode(CHG_PIN, INPUT);
   pinMode(PGOOD_PIN, INPUT);
-  printPowerIfChanged();
+  printPower();
 
   Wire.begin(MAX30102_SDA_PIN, MAX30102_SCL_PIN, MAX30102_I2C_CLOCK);
 
@@ -112,7 +115,7 @@ void loop() {
   }
   wasSubscribed = subscribed;
 
-  printPowerIfChanged();
+  printPower();
   printPowerStatus();
 
   MotionSample m;
