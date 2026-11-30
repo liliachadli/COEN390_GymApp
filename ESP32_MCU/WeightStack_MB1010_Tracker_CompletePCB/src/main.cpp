@@ -57,6 +57,13 @@ int samples_lower = 0;
 
 bool isSubscribed = 0;
 
+// Send the rep as soon as the weight is back at the bottom, not when the next rep starts
+// (or 5 s of stillness for the last rep, which the sonar noise kept pushing back to ~30 s)
+const int BOTTOM_STALL_SAMPLES = 8;     // ~0.4 s with no new lowest point = stopped at the bottom
+const float BOTTOM_NEAR_FRACTION = 0.25f; // bottom within 25% of the ROM from the start height
+int bottom_stall = 0;
+bool repSent = false;                   // this rep was already sent, don't send it again
+
 uint16_t bleSeq = 0;
 int lastSentState = -1;   // -1 = send state on subscribe
 
@@ -71,6 +78,17 @@ void sendRep() {
     ble_printPacket(p);
     bleSeq++;
   }
+}
+
+// Fills in this rep's numbers, counts it and sends it
+void finishRep() {
+  setROM(topdistance, bottom_distance, d);   //ROM. (top-bottom)
+  setTimeLower(end_time, top_time, d);
+  Updaterep_counts(topdistance, refdistance, d); //verify rep, countrep++
+  setCurrentTime(current_time, timer, d);
+  printdata(d);
+  sendRep();
+  repSent = true;
 }
 
 void sendStateIfChanged() {
@@ -216,6 +234,8 @@ void loop() {
         }
         setTimeLift(top_time, end_time, d); //Lift Time, Lower Time
         m.setState(LOWER);
+        repSent = false;
+        bottom_stall = 0;
       }
       else if(!isMoving && !isLifting){ 
         if((last_time_moved + 7000) <= current_time ) {
@@ -237,34 +257,32 @@ void loop() {
       if (bottom_distance > actual_distance) {
         end_time = millis();
         bottom_distance = actual_distance;
+        bottom_stall = 0;
       }
-    
+      else {
+        bottom_stall++;
+      }
+
+      // Stopped near the bottom: the rep is complete, send it now
+      if (!repSent && bottom_stall >= BOTTOM_STALL_SAMPLES &&
+          bottom_distance - start_distance <= BOTTOM_NEAR_FRACTION * (topdistance - start_distance)) {
+        finishRep();
+      }
+
       if(isLifting){
-        setROM(topdistance, bottom_distance, d);   //ROM. (top-bottom)
-        setTimeLower(end_time, top_time, d);
-        Updaterep_counts(topdistance, refdistance, d); //verify rep, countrep++
-        setCurrentTime(current_time, timer, d);
-        
+        // touch-and-go rep that never stopped at the bottom: send it now
+        if (!repSent) finishRep();
+
         //initialize for lifting state
         topdistance = 0;
-        bottom_distance = MAXFLOAT; 
+        bottom_distance = MAXFLOAT;
         m.setState(LIFT);
-
-        printdata(d);
-        sendRep();
-
       }
       else if(!isMoving && !isLowering) {
         if((last_time_moved + 5000) <= current_time ) {
-          setROM(topdistance, bottom_distance, d);   //ROM. (top-bottom)
-          setTimeLower(end_time, top_time, d);
-          Updaterep_counts(topdistance, refdistance, d); //verify rep, countrep++
-          setCurrentTime(current_time, timer, d);
-          m.setState(IDLE);
-
-          printdata(d);
           // rep first: the app ends the set on IDLE and ignores anything after it
-          sendRep();
+          if (!repSent) finishRep();
+          m.setState(IDLE);
           sendStateIfChanged();
 
           //initialize for idle state
