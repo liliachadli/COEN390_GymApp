@@ -353,7 +353,9 @@ public class BluetoothHelper {
                     btGatts[deviceNum] = null;
                     cachedDevices[deviceNum] = null; // Clear cache so next tap runs a fresh scan
                     sendStatus(trackerType + " Tracker not responding. Is it turned on?");
-                    DeviceState.connecting = false;
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                        DeviceState.connecting = false;
+                    }, 250);
                 }
             }, service_UUIDs[deviceNum], 5000);
             return;
