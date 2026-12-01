@@ -2,6 +2,8 @@ package com.example.smartgymtracker;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -64,6 +66,17 @@ public class DashboardActivity extends BluetoothActivity {
         // Phone copy first, then Firebase
         TemplateStore.load(this, this::addTemplateCards);
         loadProfile();
+
+        if (checkBluetooth(2)) {
+            if (!DeviceState.motionConnected) {
+                DeviceState.connecting = true;
+                bleHelp.connectToESP32(1);
+            }
+            if (!DeviceState.heartConnected) {
+                DeviceState.connecting = true;
+                bleHelp.connectToESP32(0);
+            }
+        }
     }
 
     @Override
@@ -235,6 +248,10 @@ public class DashboardActivity extends BluetoothActivity {
         super.showConnection(deviceNum, connected);
         if(view != null)
             DeviceSheet.updateStatus(view);
-        WorkoutUi.showDeviceChips(motionChip, heartChip);
+        if(motionChip!=null && heartChip!=null)
+            WorkoutUi.showDeviceChips(motionChip, heartChip);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            DeviceState.connecting = false;
+        }, 250);
     }
 }

@@ -51,6 +51,7 @@ public class BluetoothHelper {
     private String activityClass;
 
     // Bluetooth objects for devices
+    private final BluetoothDevice[] cachedDevices = new BluetoothDevice[2];
     private final ScanCallback[] scanCallbacks = new ScanCallback[2];
     private final BluetoothGatt[] btGatts = new BluetoothGatt[2];
     private final BluetoothGattCallback[] gattCallbacks = new BluetoothGattCallback[2];
@@ -150,6 +151,7 @@ public class BluetoothHelper {
             @Override
             public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
                 Log.i("BluetoothHelper", "Connection state " + newState + ", status " + status);
+                handler.removeCallbacksAndMessages(service_UUIDs[0]);
                 if (status == GATT_SUCCESS) {
                     if (newState == BluetoothProfile.STATE_CONNECTED) {
                         if (!hasPermission(Manifest.permission.BLUETOOTH_CONNECT)) {
@@ -172,6 +174,7 @@ public class BluetoothHelper {
                     // status 133 etc. is common on the first try: close and scan again
                     Log.e("BluetoothHelper", "Error connecting to the HR board, status " + status);
                     gatt.close();
+                    cachedDevices[0] = null;
                     isConnected[0] = false;
                     btGatts[0] = null;
                     sendConnection(0,false);
@@ -195,6 +198,7 @@ public class BluetoothHelper {
                         if (activityClass.equals("SetDetailsActivity")) {
                             turnOnNotifications(0);
                         }
+                        cachedDevices[0] = gatt.getDevice();
                     }
                     else
                         sendStatus("Heart Rate Tracker service not found");
@@ -229,6 +233,7 @@ public class BluetoothHelper {
             @Override
             public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
                 Log.i("BluetoothHelper", "Connection state " + newState + ", status " + status);
+                handler.removeCallbacksAndMessages(service_UUIDs[1]);
                 if (status == GATT_SUCCESS) {
                     if (newState == BluetoothProfile.STATE_CONNECTED) {
                         if (!hasPermission(Manifest.permission.BLUETOOTH_CONNECT)) {
@@ -253,6 +258,7 @@ public class BluetoothHelper {
                     // status 133 etc. is common on the first try: close and scan again
                     Log.e("BluetoothHelper", "Error connecting to the rep tracker board, status " + status);
                     gatt.close();
+                    cachedDevices[1] = null;
                     btGatts[1] = null;
                     isConnected[1] = false;
                     sendConnection(1,false);
@@ -285,6 +291,7 @@ public class BluetoothHelper {
                         if (activityClass.equals("SetDetailsActivity")) {
                             turnOnNotifications(1);
                         }
+                        cachedDevices[1] = gatt.getDevice();
                     }
                     else
                         sendStatus("Rep Tracker service not found");
@@ -321,6 +328,39 @@ public class BluetoothHelper {
     }
 
     public void connectToESP32(int deviceNum) {    // deviceNum: 0 for HR, 1 for Rep counter
+        String trackerType;
+        if(deviceNum == 0)
+            trackerType = "Heart Rate";
+        else
+            trackerType = "Rep";
+
+        if (cachedDevices[deviceNum] != null) {
+            Log.i("BluetoothHelper", "Reconnecting directly to cached device...");
+            sendStatus("Connecting to " + trackerType + " tracker...");
+            btGatts[deviceNum] = cachedDevices[deviceNum].connectGatt(
+                    appContext, false, gattCallbacks[deviceNum], BluetoothDevice.TRANSPORT_LE);
+
+            // Cancel direct connect after 5 seconds if the device is off or out of range
+            HandlerCompat.postDelayed(handler, () -> {
+                if (!isConnected[deviceNum] && btGatts[deviceNum] != null) {
+                    Log.w("BluetoothHelper", trackerType + " direct connect timed out");
+                    if (hasPermission(Manifest.permission.BLUETOOTH_CONNECT)) {
+                        try {
+                            btGatts[deviceNum].disconnect();
+                            handler.postDelayed(btGatts[deviceNum]::close, 300);
+                        } catch (Exception ignored) {}
+                    }
+                    btGatts[deviceNum] = null;
+                    cachedDevices[deviceNum] = null; // Clear cache so next tap runs a fresh scan
+                    sendStatus(trackerType + " Tracker not responding. Is it turned on?");
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                        DeviceState.connecting = false;
+                    }, 250);
+                }
+            }, service_UUIDs[deviceNum], 5000);
+            return;
+        }
+
         List<ScanFilter> filters = new ArrayList<>();
         String service_UUID = service_UUIDs[deviceNum];
 
@@ -341,11 +381,6 @@ public class BluetoothHelper {
         }
 
         if (!scanning[deviceNum]) {
-            String trackerType;
-            if(deviceNum == 0)
-                trackerType = "Heart Rate";
-            else
-                trackerType = "Rep";
 
             // Stops scanning after 10 seconds
             HandlerCompat.postDelayed(handler, new Runnable() {
@@ -358,6 +393,9 @@ public class BluetoothHelper {
                     }
                     safeStopScan(deviceNum);
                     sendStatus(trackerType + " Tracker not found. Is the device turned on?");
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                        DeviceState.connecting = false;
+                    }, 500);
                 }
             }, service_UUID,10000);
 
@@ -434,7 +472,7 @@ public class BluetoothHelper {
         if (btGatts[deviceNum] != null) {
             try {
                 btGatts[deviceNum].disconnect();
-                btGatts[deviceNum].close();
+                handler.postDelayed(btGatts[deviceNum]::close, 300);
             } catch (Exception e) {
                 Log.e("BluetoothHelper", "Error while disconnecting", e);
             }
