@@ -329,7 +329,8 @@ public class WorkoutActivity extends BluetoothActivity {
     @Override
     public void showConnection(int deviceNum, boolean connected){
         super.showConnection(deviceNum, connected);
-        WorkoutUi.showDeviceChips(findViewById(R.id.motion_chip), findViewById(R.id.heart_chip));
+        if(findViewById(R.id.motion_chip)!=null && findViewById(R.id.heart_chip)!=null)
+            WorkoutUi.showDeviceChips(findViewById(R.id.motion_chip), findViewById(R.id.heart_chip));
     }
 
     @Override

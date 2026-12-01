@@ -49,22 +49,29 @@ public class DeviceSheet {
 
         MaterialButton button = card.findViewById(R.id.device_button);
         button.setOnClickListener(v -> {
+                if(DeviceState.connecting)  return;
                 if (isMotion) {
                     if (!DeviceState.motionConnected) {
                         if (((BluetoothActivity) activity).checkBluetooth(1)) {
+                            DeviceState.connecting = true;
                             bleHelp.connectToESP32(1);
                         }
                     }
-                    else
+                    else {
+                        DeviceState.connecting = true;
                         bleHelp.disconnect(1);
+                    }
                 } else {
                     if (!DeviceState.heartConnected) {
                         if (((BluetoothActivity) activity).checkBluetooth(0)) {
+                            DeviceState.connecting = true;
                             bleHelp.connectToESP32(0);
                         }
                     }
-                    else
+                    else {
+                        DeviceState.connecting = true;
                         bleHelp.disconnect(0);
+                    }
                 }
                 showStatus(card, isMotion);
         });

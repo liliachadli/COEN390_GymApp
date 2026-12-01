@@ -23,7 +23,6 @@ import java.util.List;
 
 public class BluetoothActivity extends AppCompatActivity {
     BluetoothHelper bleHelp;
-
     private BroadcastReceiver mReceiver;
     ActivityResultLauncher<Intent> bluetoothEnableResult;
     int deviceToConnect = -1;
@@ -40,11 +39,13 @@ public class BluetoothActivity extends AppCompatActivity {
         else{
             if(!bleHelp.isConnected(0) && bleHelp.shouldBeConnected[0]) {
                 bleHelp.connectToESP32(0);
+            } else if (bleHelp.isConnected(0)){
                 showConnection(0, true);
             }
 
             if(!bleHelp.isConnected(1) && bleHelp.shouldBeConnected[1]) {
                 bleHelp.connectToESP32(1);
+            } else if (bleHelp.isConnected(1)){
                 showConnection(1, true);
             }
         }
@@ -61,11 +62,13 @@ public class BluetoothActivity extends AppCompatActivity {
                     if (bleHelp.bluetoothAdapter.getState() == BluetoothAdapter.STATE_ON) {
                         if(!bleHelp.isConnected(0) && bleHelp.shouldBeConnected[0]) {
                             bleHelp.connectToESP32(0);
+                        } else if (bleHelp.isConnected(0)){
                             showConnection(0, true);
                         }
 
                         if(!bleHelp.isConnected(1) && bleHelp.shouldBeConnected[1]) {
                             bleHelp.connectToESP32(1);
+                        } else if (bleHelp.isConnected(1)){
                             showConnection(1, true);
                         }
 
